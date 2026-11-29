@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sitzungs-Dashboard – Tourismusverein</title>
+<style>
+:root{
+  --primary:#0e7490; --primary-dark:#0b5c73; --accent:#f59e0b;
+  --bg:#f1f5f9; --card:#ffffff; --border:#e2e8f0;
+  --text:#0f172a; --muted:#64748b; --danger:#dc2626; --ok:#16a34a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
+header.app{background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header.app h1{font-size:1.25rem;font-weight:600}
+header.app .org{font-size:.85rem;opacity:.85}
+nav.tabs{display:flex;gap:4px;background:var(--card);border-bottom:1px solid var(--border);padding:0 16px;overflow-x:auto}
+nav.tabs button{border:none;background:none;padding:12px 18px;font-size:.95rem;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+nav.tabs button.active{color:var(--primary);border-bottom-color:var(--accent);font-weight:600}
+main{max-width:1000px;margin:20px auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.card h2{font-size:1.05rem;margin-bottom:12px;color:var(--primary-dark)}
+label{display:block;font-size:.8rem;font-weight:600;color:var(--muted);margin:8px 0 3px}
+input[type=text],input[type=email],input[type=date],input[type=time],select,textarea{
+  width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:.92rem;font-family:inherit;background:#fff}
+textarea{resize:vertical;min-height:70px}
+input:focus,select:focus,textarea:focus{outline:2px solid #7dd3fc;border-color:var(--primary)}
+button.btn{background:var(--primary);color:#fff;border:none;border-radius:6px;padding:8px 16px;font-size:.9rem;cursor:pointer}
+button.btn:hover{background:var(--primary-dark)}
+button.btn.secondary{background:#e2e8f0;color:var(--text)}
+button.btn.secondary:hover{background:#cbd5e1}
+button.btn.danger{background:#fee2e2;color:var(--danger)}
+button.btn.small{padding:4px 10px;font-size:.8rem}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row>div{flex:1;min-width:180px}
+.topic{border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px;background:#f8fafc}
+.topic-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.topic-num{background:var(--primary);color:#fff;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;flex-shrink:0}
+.topic-head input{flex:1;font-weight:600}
+.topic-head .actions{display:flex;gap:4px;flex-shrink:0}
+.icon-btn{background:none;border:1px solid var(--border);border-radius:5px;cursor:pointer;padding:4px 8px;font-size:.85rem;color:var(--muted)}
+.icon-btn:hover{background:#e2e8f0}
+.task{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.task input[type=text]{flex:2;min-width:160px}
+.task select{flex:1;min-width:130px}
+.task input[type=date]{flex:1;min-width:130px}
+.task button{flex-shrink:0}
+.participants{display:flex;flex-wrap:wrap;gap:8px}
+.participants .chip{display:flex;align-items:center;gap:5px;background:#f1f5f9;border:1px solid var(--border);border-radius:20px;padding:5px 12px;font-size:.85rem;cursor:pointer}
+.participants .chip.checked{background:#ccfbf1;border-color:var(--primary);color:var(--primary-dark);font-weight:600}
+.savestate{font-size:.8rem;color:var(--ok);opacity:0;transition:opacity .3s}
+.savestate.show{opacity:1}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+table.arch{width:100%;border-collapse:collapse}
+table.arch th,table.arch td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.9rem}
+table.arch th{color:var(--muted);font-weight:600}
+.badge{background:#ccfbf1;color:var(--primary-dark);border-radius:10px;padding:1px 8px;font-size:.75rem}
+.empty{color:var(--muted);text-align:center;padding:24px;font-style:italic}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 20px;border-radius:8px;font-size:.9rem;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50}
+.toast.show{opacity:1}
+
+/* Protokoll-Ansicht */
+.protocol{background:#fff;border:1px solid var(--border);border-radius:10px;padding:40px 48px;max-width:800px;margin:0 auto}
+.protocol .p-org{text-align:center;font-size:1.15rem;font-weight:700;color:var(--primary-dark)}
+.protocol .p-kind{text-align:center;font-size:1.5rem;font-weight:700;letter-spacing:.08em;margin:6px 0 2px}
+.protocol .p-title{text-align:center;font-size:1.05rem;color:var(--muted);margin-bottom:18px}
+.protocol hr{border:none;border-top:2px solid var(--primary-dark);margin:10px 0 18px}
+.protocol h3{font-size:1rem;margin:18px 0 6px;color:var(--primary-dark)}
+.protocol p{margin:6px 0;font-size:.95rem}
+.protocol .meta{font-size:.92rem;margin:4px 0}
+.protocol .meta b{color:var(--text)}
+.protocol .p-task{width:100%;border-collapse:collapse;margin:8px 0;font-size:.9rem}
+.protocol .p-task th,.protocol .p-task td{border:1px solid var(--border);padding:6px 10px;text-align:left}
+.protocol .p-task th{background:#f1f5f9}
+.protocol .p-footer{margin-top:30px;font-size:.92rem}
+.protocol .sig{display:flex;justify-content:space-between;margin-top:36px;flex-wrap:wrap;gap:20px}
+.protocol .sig div{border-top:1px solid var(--text);padding-top:4px;min-width:200px;text-align:center;font-size:.85rem;color:var(--muted)}
+
+@media print{
+  body *{visibility:hidden}
+  #protocolView,#protocolView *{visibility:visible}
+  #protocolView{position:absolute;left:0;top:0;width:100%;border:none;box-shadow:none;border-radius:0;padding:10mm}
+}
+</style>
+</head>
+<body>
+
+<header class="app">
+  <div>
+    <h1>📋 Sitzungs-Dashboard</h1>
+    <div class="org" id="orgLabel">Tourismusverein</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:14px">
+    <span class="savestate" id="saveState">✓ Gespeichert</span>
+    <span style="font-size:.85rem;opacity:.85" id="clock"></span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="active" data-tab="dashboard" onclick="showTab('dashboard')">Live-Dashboard</button>
+  <button data-tab="protocol" onclick="showTab('protocol')">Protokoll</button>
+  <button data-tab="archive" onclick="showTab('archive')">Archiv</button>
+  <button data-tab="settings" onclick="showTab('settings')">Einstellungen</button>
+</nav>
+
+<main>
+
+<!-- ============ DASHBOARD ============ -->
+<section id="tab-dashboard">
+  <div class="card">
+    <h2>Sitzungsdaten</h2>
+    <div class="row">
+      <div><label>Titel der Sitzung</label><input type="text" id="mTitle" oninput="saveCurrent()"></div>
+      <div><label>Datum</label><input type="date" id="mDate" oninput="saveCurrent()"></div>
+      <div><label>Beginn</label><input type="time" id="mTime" oninput="saveCurrent()"></div>
+      <div><label>Ort</label><input type="text" id="mLocation" oninput="saveCurrent()"></div>
+    </div>
+    <div class="row">
+      <div><label>Leitung</label><input type="text" id="mLeader" oninput="saveCurrent()"></div>
+      <div><label>Protokollführung</label><input type="text" id="mMinutes" oninput="saveCurrent()"></div>
+      <div><label>Nächste Sitzung am</label><input type="date" id="mNext" oninput="saveCurrent()"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Anwesende Teilnehmer</h2>
+    <div class="participants" id="participantChips"></div>
+    <div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn small secondary" onclick="toggleAllParticipants(true)">Alle auswählen</button>
+      <button class="btn small secondary" onclick="toggleAllParticipants(false)">Auswahl löschen</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h2 style="margin:0">Tagesordnung</h2>
+      <button class="btn" onclick="addTopic()">+ Thema hinzufügen</button>
+    </div>
+    <div id="topicList"></div>
+    <div class="empty" id="topicEmpty" style="display:none">Noch keine Themen erfasst – über „+ Thema hinzufügen“ den ersten Punkt anlegen.</div>
+  </div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+    <button class="btn" onclick="finishMeeting()">✔ Protokoll erstellen</button>
+    <button class="btn secondary" onclick="newMeeting()">＋ Neue Sitzung</button>
+  </div>
+</section>
+
+<!-- ============ PROTOKOLL ============ -->
+<section id="tab-protocol" style="display:none">
+  <div class="toolbar">
+    <select id="protoSelect" onchange="renderProtocolView()" style="max-width:340px"></select>
+    <button class="btn" onclick="openEmail()">✉ Per E-Mail an Teilnehmer</button>
+    <button class="btn secondary" onclick="window.print()">🖨 Drucken / PDF</button>
+    <button class="btn secondary" onclick="copyProtocol()">📄 Text kopieren</button>
+    <button class="btn secondary" onclick="downloadProtocol()">💾 Als HTML speichern</button>
+  </div>
+  <div id="protocolView" class="protocol"></div>
+</section>
+
+<!-- ============ ARCHIV ============ -->
+<section id="tab-archive" style="display:none">
+  <div class="card">
+    <h2>Gespeicherte Sitzungen</h2>
+    <table class="arch" id="archTable"></table>
+    <div class="empty" id="archEmpty" style="display:none">Noch keine Sitzungen gespeichert.</div>
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn secondary" onclick="exportData()">⬇ Alle Daten sichern (JSON)</button>
+      <label class="btn secondary" style="cursor:pointer">⬆ Sicherung importieren
+        <input type="file" accept=".json" style="display:none" onchange="importData(this)">
+      </label>
+    </div>
+  </div>
+</section>
+
+<!-- ============ EINSTELLUNGEN ============ -->
+<section id="tab-settings" style="display:none">
+  <div class="card">
+    <h2>Allgemein</h2>
+    <div class="row">
+      <div><label>Name des Vereins / Büro</label><input type="text" id="sOrg" oninput="saveSettings()"></div>
+      <div><label>Standard-Ort der Sitzungen</label><input type="text" id="sLocation" oninput="saveSettings()"></div>
+    </div>
+    <div class="row">
+      <div><label>Standard Leitung</label><input type="text" id="sLeader" oninput="saveSettings()"></div>
+      <div><label>Standard Protokollführung</label><input type="text" id="sMinutes" oninput="saveSettings()"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2 style="margin:0">Teilnehmerliste (mit E-Mail)</h2>
+      <button class="btn small" onclick="addParticipant()">+ Teilnehmer</button>
+    </div>
+    <div id="participantEditor"></div>
+  </div>
+  <div class="card">
+    <h2>Gefahrenzone</h2>
+    <button class="btn danger" onclick="resetAll()">Alle Daten löschen</button>
+  </div>
+</section>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const STORE_KEY = 'tm_data_v1';
+
+function defaultData(){
+  return {
+    settings:{ org:'Tourismusverein', location:'', leader:'', minutes:'Anita', participants:[] },
+    meetings:{},
+    currentId:null
+  };
+}
+
+let data = loadData();
+
+function loadData(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(raw) return Object.assign(defaultData(), JSON.parse(raw));
+  }catch(e){ console.warn('Laden fehlgeschlagen', e); }
+  return defaultData();
+}
+
+let saveTimer = null;
+function persist(immediate){
+  clearTimeout(saveTimer);
+  const doSave = () => {
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
+    catch(e){ toast('⚠ Speichern fehlgeschlagen (Speicher voll?)'); }
+    const s = document.getElementById('saveState');
+    s.classList.add('show');
+    setTimeout(()=>s.classList.remove('show'), 1500);
+  };
+  immediate ? doSave() : saveTimer = setTimeout(doSave, 400);
+}
+
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+
+function esc(s){
+  return String(s==null?'':s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function nl2br(s){ return esc(s).replace(/\n/g,'<br>'); }
+
+function fmtDate(iso){
+  if(!iso) return '—';
+  const d = new Date(iso + 'T00:00:00');
+  return isNaN(d) ? iso : d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+}
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2500);
+}
+
+/* ---------- Tabs ---------- */
+function showTab(tab){
+  document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
+  ['dashboard','protocol','archive','settings'].forEach(t=>{
+    document.getElementById('tab-'+t).style.display = (t===tab)?'':'none';
+  });
+  if(tab==='protocol') renderProtocolView();
+  if(tab==='archive') renderArchive();
+  if(tab==='settings') renderSettings();
+}
+
+/* ---------- Sitzung (current) ---------- */
+function getMeeting(id){
+  return data.meetings[id] || null;
+}
+function currentMeeting(){
+  if(!data.currentId || !data.meetings[data.currentId]) newMeetingObj();
+  return data.meetings[data.currentId];
+}
+function newMeetingObj(){
+  const s = data.settings;
+  const id = uid();
+  data.meetings[id] = {
+    id, title:'Sitzung', date:new Date().toISOString().slice(0,10), time:'',
+    location:s.location||'', leader:s.leader||'', minutes:s.minutes||'', next:'',
+    attendees:[], topics:[], createdAt:new Date().toISOString()
+  };
+  data.currentId = id;
+}
+
+function saveCurrent(){
+  const m = currentMeeting();
+  m.title    = document.getElementById('mTitle').value;
+  m.date     = document.getElementById('mDate').value;
+  m.time     = document.getElementById('mTime').value;
+  m.location = document.getElementById('mLocation').value;
+  m.leader   = document.getElementById('mLeader').value;
+  m.minutes  = document.getElementById('mMinutes').value;
+  m.next     = document.getElementById('mNext').value;
+  persist();
+}
+
+function renderDashboard(){
+  const m = currentMeeting();
+  document.getElementById('mTitle').value    = m.title;
+  document.getElementById('mDate').value     = m.date;
+  document.getElementById('mTime').value     = m.time;
+  document.getElementById('mLocation').value = m.location;
+  document.getElementById('mLeader').value   = m.leader;
+  document.getElementById('mMinutes').value  = m.minutes;
+  document.getElementById('mNext').value     = m.next;
+  renderParticipants();
+  renderTopics();
+}
+
+/* ---------- Teilnehmer ---------- */
+function renderParticipants(){
+  const box = document.getElementById('participantChips');
+  const m = currentMeeting();
+  box.innerHTML = '';
+  const list = data.settings.participants;
+  if(!list.length){
+    box.innerHTML = '<span class="empty" style="padding:6px">Noch keine Teilnehmer angelegt – unter „Einstellungen“ hinzufügen.</span>';
+    return;
+  }
+  list.forEach(p=>{
+    const checked = m.attendees.includes(p.name);
+    const chip = document.createElement('label');
+    chip.className = 'chip' + (checked?' checked':'');
+    chip.innerHTML = '<input type="checkbox" '+(checked?'checked':'')+' onchange="toggleAttendee(\''+p.id+'\')"> '+esc(p.name);
+    box.appendChild(chip);
+  });
+}
+function toggleAttendee(pid){
+  const m = currentMeeting();
+  const p = data.settings.participants.find(x=>x.id===pid);
+  if(!p) return;
+  const i = m.attendees.indexOf(p.name);
+  if(i>=0) m.attendees.splice(i,1); else m.attendees.push(p.name);
+  persist(); renderParticipants();
+}
+function toggleAllParticipants(on){
+  const m = currentMeeting();
+  m.attendees = on ? data.settings.participants.map(p=>p.name) : [];
+  persist(); renderParticipants();
+}
+
+/* ---------- Themen ---------- */
+function renderTopics(){
+  const m = currentMeeting();
+  const list = document.getElementById('topicList');
+  const empty = document.getElementById('topicEmpty');
+  list.innerHTML = '';
+  empty.style.display = m.topics.length ? 'none' : '';
+  m.topics.forEach((t, idx)=>{
+    const div = document.createElement('div');
+    div.className = 'topic';
+    let tasksHtml = '';
+    (t.tasks||[]).forEach((task, ti)=>{
+      const opts = ['<option value="">– Person –</option>']
+        .concat(data.settings.participants.map(p=>'<option value="'+esc(p.name)+'"'+(task.responsible===p.name?' selected':'')+'>'+esc(p.name)+'</option>'))
+        .join('');
+      tasksHtml += '<div class="task">'
+        + '<input type="text" placeholder="Aufgabe …" value="'+esc(task.text)+'" oninput="setTask('+idx+','+ti+',\'text\',this.value)">'
+        + '<select onchange="setTask('+idx+','+ti+',\'responsible\',this.value)">'+opts+'</select>'
+        + '<input type="date" value="'+esc(task.due)+'" onchange="setTask('+idx+','+ti+',\'due\',this.value)">'
+        + '<button class="icon-btn" title="Aufgabe löschen" onclick="removeTask('+idx+','+ti+')">✕</button>'
+        + '</div>';
+    });
+    div.innerHTML =
+      '<div class="topic-head">'
+      + '<span class="topic-num">'+(idx+1)+'</span>'
+      + '<input type="text" placeholder="Thema …" value="'+esc(t.title)+'" oninput="setTopic('+idx+',\'title\',this.value)">'
+      + '<span class="actions">'
+      + '<button class="icon-btn" title="nach oben" onclick="moveTopic('+idx+',-1)">↑</button>'
+      + '<button class="icon-btn" title="nach unten" onclick="moveTopic('+idx+',1)">↓</button>'
+      + '<button class="icon-btn" title="Thema löschen" onclick="removeTopic('+idx+')">✕</button>'
+      + '</span></div>'
+      + '<label>Notizen / Diskussion</label>'
+      + '<textarea placeholder="Während der Sitzung mitschreiben …" oninput="setTopic('+idx+',\'notes\',this.value)">'+esc(t.notes)+'</textarea>'
+      + '<label>Beschluss / Ergebnis</label>'
+      + '<input type="text" placeholder="z. B. „Einstimmig beschlossen: …“" value="'+esc(t.decision)+'" oninput="setTopic('+idx+',\'decision\',this.value)">'
+      + '<label>Aufgaben</label>'
+      + tasksHtml
+      + '<button class="btn small secondary" style="margin-top:8px" onclick="addTask('+idx+')">+ Aufgabe</button>';
+    list.appendChild(div);
+  });
+}
+
+function addTopic(){
+  currentMeeting().topics.push({title:'', notes:'', decision:'', tasks:[]});
+  persist(true); renderTopics();
+  const inputs = document.querySelectorAll('#topicList .topic:last-child .topic-head input');
+  if(inputs[0]) inputs[0].focus();
+}
+function setTopic(i, field, value){ currentMeeting().topics[i][field] = value; persist(); }
+function removeTopic(i){
+  if(!confirm('Thema '+(i+1)+' löschen?')) return;
+  currentMeeting().topics.splice(i,1); persist(); renderTopics();
+}
+function moveTopic(i, dir){
+  const t = currentMeeting().topics;
+  const j = i + dir;
+  if(j<0 || j>=t.length) return;
+  [t[i],t[j]] = [t[j],t[i]];
+  persist(); renderTopics();
+}
+function addTask(i){
+  const t = currentMeeting().topics[i];
+  if(!t.tasks) t.tasks = [];
+  t.tasks.push({text:'', responsible:'', due:''});
+  persist(); renderTopics();
+}
+function setTask(i, ti, field, value){
+  currentMeeting().topics[i].tasks[ti][field] = value; persist();
+}
+function removeTask(i, ti){
+  currentMeeting().topics[i].tasks.splice(ti,1); persist(); renderTopics();
+}
+
+/* ---------- Sitzungswechsel ---------- */
+function newMeeting(){
+  if(currentMeeting().topics.length===0 && !currentMeeting().title){ /* leer */ }
+  else if(!confirm('Neue Sitzung anlegen? Die aktuelle Sitzung bleibt im Archiv gespeichert.')) return;
+  newMeetingObj(); persist(true); renderDashboard();
+  showTab('dashboard');
+  toast('Neue Sitzung angelegt');
+}
+function openMeeting(id){
+  data.currentId = id; persist(true); renderDashboard(); showTab('dashboard');
+}
+
+/* ---------- Protokoll ---------- */
+function collectAttendees(m){
+  return m.attendees && m.attendees.length ? m.attendees : [];
+}
+function renderProtocolHtml(m){
+  let tops = '';
+  m.topics.forEach((t, i)=>{
+    const tasks = (t.tasks||[]).filter(x=>x.text.trim());
+    let taskHtml = '';
+    if(tasks.length){
+      taskHtml = '<table class="p-task"><tr><th>Aufgabe</th><th>Verantwortlich</th><th>Frist</th></tr>'
+        + tasks.map(x=>'<tr><td>'+nl2br(x.text)+'</td><td>'+(x.responsible?esc(x.responsible):'—')+'</td><td>'+(x.due?fmtDate(x.due):'—')+'</td></tr>').join('')
+        + '</table>';
+    }
+    tops += '<h3>TOP '+(i+1)+': '+esc(t.title||'(ohne Titel)')+'</h3>'
+      + (t.notes ? '<p>'+nl2br(t.notes)+'</p>' : '')
+      + (t.decision ? '<p><b>Beschluss:</b> '+nl2br(t.decision)+'</p>' : '')
+      + taskHtml;
+  });
+  if(!tops) tops = '<p style="color:#64748b;font-style:italic">Keine Themen erfasst.</p>';
+  const att = collectAttendees(m);
+  return '<div class="p-org">'+esc(data.settings.org)+'</div>'
+    + '<div class="p-kind">SITZUNGSPROTOKOLL</div>'
+    + '<div class="p-title">'+esc(m.title||'Sitzung')+'</div><hr>'
+    + '<p class="meta"><b>Datum:</b> '+fmtDate(m.date)+(m.time?' · '+esc(m.time)+' Uhr':'')+' &nbsp;·&nbsp; <b>Ort:</b> '+esc(m.location||'—')+'</p>'
+    + '<p class="meta"><b>Leitung:</b> '+esc(m.leader||'—')+' &nbsp;·&nbsp; <b>Protokoll:</b> '+esc(m.minutes||'—')+'</p>'
+    + '<p class="meta"><b>Anwesend:</b> '+(att.length?att.map(esc).join(', '):'—')+'</p>'
+    + tops
+    + '<div class="p-footer">'
+    + (m.next ? '<p><b>Nächste Sitzung:</b> '+fmtDate(m.next)+'</p>' : '')
+    + '<div class="sig"><div>'+esc(m.location||'')+', '+fmtDate(m.date)+'<br>Protokollführung</div><div>Leitung</div></div>'
+    + '</div>';
+}
+
+function protocolPlainText(m){
+  const L = [];
+  L.push(data.settings.org.toUpperCase());
+  L.push('SITZUNGSPROTOKOLL – '+(m.title||'Sitzung'));
+  L.push('='.repeat(50));
+  L.push('Datum: '+fmtDate(m.date)+(m.time?', '+m.time+' Uhr':''));
+  L.push('Ort: '+(m.location||'—'));
+  L.push('Leitung: '+(m.leader||'—')+' | Protokoll: '+(m.minutes||'—'));
+  L.push('Anwesend: '+(collectAttendees(m).join(', ')||'—'));
+  L.push('');
+  m.topics.forEach((t,i)=>{
+    L.push('TOP '+(i+1)+': '+(t.title||'(ohne Titel)'));
+    if(t.notes) L.push(t.notes);
+    if(t.decision) L.push('Beschluss: '+t.decision);
+    (t.tasks||[]).filter(x=>x.text.trim()).forEach(x=>{
+      L.push('  Aufgabe: '+x.text+(x.responsible?' ('+x.responsible+')':'')+(x.due?' – Frist: '+fmtDate(x.due):''));
+    });
+    L.push('');
+  });
+  if(m.next) L.push('Nächste Sitzung: '+fmtDate(m.next));
+  L.push('');
+  L.push((m.location||'')+', '+fmtDate(m.date));
+  L.push('Protokoll: '+(m.minutes||'—'));
+  return L.join('\n');
+}
+
+function renderProtocolView(){
+  const sel = document.getElementById('protoSelect');
+  const ids = Object.keys(data.meetings).sort((a,b)=>(data.meetings[b].date||'').localeCompare(data.meetings[a].date||''));
+  const prev = sel.value;
+  sel.innerHTML = ids.map(id=>{
+    const m = data.meetings[id];
+    return '<option value="'+id+'">'+esc(fmtDate(m.date)+' – '+(m.title||'Sitzung'))+'</option>';
+  }).join('');
+  if(prev && ids.includes(prev)) sel.value = prev;
+  else if(data.currentId && ids.includes(data.currentId)) sel.value = data.currentId;
+  const m = getMeeting(sel.value);
+  document.getElementById('protocolView').innerHTML = m ? renderProtocolHtml(m)
+    : '<div class="empty">Noch keine Sitzung vorhanden.</div>';
+}
+function selectedProtocolMeeting(){
+  return getMeeting(document.getElementById('protoSelect').value);
+}
+
+function openEmail(){
+  const m = selectedProtocolMeeting();
+  if(!m){ toast('Keine Sitzung ausgewählt'); return; }
+  const emails = data.settings.participants
+    .filter(p=>collectAttendees(m).includes(p.name) && p.email)
+    .map(p=>p.email);
+  if(!emails.length){ toast('Keine E-Mail-Adressen der Anwesenden hinterlegt (Einstellungen)'); return; }
+  const subject = 'Sitzungsprotokoll – '+(m.title||'Sitzung')+' vom '+fmtDate(m.date);
+  const body = protocolPlainText(m)
+    + '\n\n(Anhang/Hinweis: Dieses Protokoll wurde mit dem Sitzungs-Dashboard erstellt.)';
+  const url = 'mailto:'+encodeURIComponent(emails.join(', '))
+    + '?subject='+encodeURIComponent(subject)
+    + '&body='+encodeURIComponent(body);
+  window.location.href = url;
+  toast('E-Mail-Entwurf wird geöffnet …');
+}
+
+function copyProtocol(){
+  const m = selectedProtocolMeeting();
+  if(!m) return;
+  const text = protocolPlainText(m);
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(()=>toast('Protokolltext kopiert')).catch(()=>fallbackCopy(text));
+  } else fallbackCopy(text);
+}
+function fallbackCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); toast('Protokolltext kopiert'); }
+  catch(e){ toast('Kopieren nicht möglich'); }
+  document.body.removeChild(ta);
+}
+
+function downloadProtocol(){
+  const m = selectedProtocolMeeting();
+  if(!m) return;
+  const html = '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>'
+    + esc('Protokoll '+(m.title||'')+' '+fmtDate(m.date)) + '</title><style>'
+    + 'body{font-family:Georgia,serif;max-width:800px;margin:40px auto;padding:0 20px;color:#111}'
+    + '.p-org{text-align:center;font-size:1.15rem;font-weight:700}.p-kind{text-align:center;font-size:1.5rem;font-weight:700;letter-spacing:.08em;margin:6px 0 2px}'
+    + '.p-title{text-align:center;color:#555;margin-bottom:18px}hr{border:none;border-top:2px solid #333;margin:10px 0 18px}'
+    + '.meta{margin:4px 0}h3{margin:18px 0 6px}.p-task{width:100%;border-collapse:collapse;margin:8px 0;font-size:.95rem}'
+    + '.p-task th,.p-task td{border:1px solid #999;padding:6px 10px;text-align:left}.p-task th{background:#eee}'
+    + '.p-footer{margin-top:30px}.sig{display:flex;justify-content:space-between;margin-top:36px}'
+    + '.sig div{border-top:1px solid #333;padding-top:4px;min-width:200px;text-align:center;font-size:.85rem;color:#555}</style></head><body>'
+    + renderProtocolHtml(m) + '</body></html>';
+  const blob = new Blob([html], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Protokoll_' + (m.date||'') + '_' + (m.title||'Sitzung').replace(/[^\wäöüÄÖÜß-]+/g,'_') + '.html';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function finishMeeting(){
+  persist(true);
+  showTab('protocol');
+  toast('Protokoll erstellt – prüfen und versenden');
+}
+
+/* ---------- Archiv ---------- */
+function renderArchive(){
+  const table = document.getElementById('archTable');
+  const empty = document.getElementById('archEmpty');
+  const ids = Object.keys(data.meetings).sort((a,b)=>(data.meetings[b].date||'').localeCompare(data.meetings[a].date||''));
+  if(!ids.length){ table.innerHTML=''; empty.style.display=''; return; }
+  empty.style.display='none';
+  table.innerHTML = '<tr><th>Datum</th><th>Titel</th><th>Themen</th><th>Status</th><th></th></tr>'
+    + ids.map(id=>{
+      const m = data.meetings[id];
+      const cur = id===data.currentId;
+      return '<tr><td>'+esc(fmtDate(m.date))+'</td>'
+        + '<td>'+esc(m.title||'Sitzung')+'</td>'
+        + '<td><span class="badge">'+(m.topics?m.topics.length:0)+' TOPs</span></td>'
+        + '<td>'+(cur?'<span class="badge">aktuell</span>':'—')+'</td>'
+        + '<td style="white-space:nowrap">'
+        + '<button class="btn small secondary" onclick="openMeeting(\''+id+'\')">Öffnen</button> '
+        + '<button class="btn small secondary" onclick="duplicateMeeting(\''+id+'\')">Kopie</button> '
+        + '<button class="btn small danger" onclick="deleteMeeting(\''+id+'\')">Löschen</button>'
+        + '</td></tr>';
+    }).join('');
+}
+function duplicateMeeting(id){
+  const src = getMeeting(id);
+  if(!src) return;
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id = uid();
+  copy.title = (src.title||'Sitzung')+' (Kopie)';
+  copy.createdAt = new Date().toISOString();
+  data.meetings[copy.id] = copy;
+  persist(true); renderArchive(); toast('Kopie erstellt');
+}
+function deleteMeeting(id){
+  const m = getMeeting(id);
+  if(!m) return;
+  if(!confirm('Sitzung "'+(m.title||'Sitzung')+'" vom '+fmtDate(m.date)+' endgültig löschen?')) return;
+  delete data.meetings[id];
+  if(data.currentId===id) newMeetingObj();
+  persist(true); renderArchive(); renderDashboard();
+}
+
+/* ---------- Einstellungen ---------- */
+function renderSettings(){
+  const s = data.settings;
+  document.getElementById('sOrg').value = s.org;
+  document.getElementById('sLocation').value = s.location;
+  document.getElementById('sLeader').value = s.leader;
+  document.getElementById('sMinutes').value = s.minutes;
+  document.getElementById('orgLabel').textContent = s.org;
+  const box = document.getElementById('participantEditor');
+  box.innerHTML = s.participants.length ? '' : '<div class="empty">Noch keine Teilnehmer angelegt.</div>';
+  s.participants.forEach((p,i)=>{
+    const row = document.createElement('div');
+    row.className = 'task';
+    row.style.marginTop = '8px';
+    row.innerHTML =
+      '<input type="text" placeholder="Name" value="'+esc(p.name)+'" oninput="setParticipant('+i+',\'name\',this.value)">'
+      + '<input type="email" placeholder="E-Mail" value="'+esc(p.email)+'" oninput="setParticipant('+i+',\'email\',this.value)">'
+      + '<button class="icon-btn" onclick="removeParticipant('+i+')">✕</button>';
+    box.appendChild(row);
+  });
+}
+function saveSettings(){
+  const s = data.settings;
+  s.org = document.getElementById('sOrg').value;
+  s.location = document.getElementById('sLocation').value;
+  s.leader = document.getElementById('sLeader').value;
+  s.minutes = document.getElementById('sMinutes').value;
+  document.getElementById('orgLabel').textContent = s.org;
+  persist();
+}
+function addParticipant(){
+  data.settings.participants.push({id:uid(), name:'', email:''});
+  persist(true); renderSettings();
+  const rows = document.querySelectorAll('#participantEditor .task');
+  if(rows.length) rows[rows.length-1].querySelector('input').focus();
+}
+function setParticipant(i, field, value){
+  data.settings.participants[i][field] = value;
+  persist();
+}
+function removeParticipant(i){
+  if(!confirm('Teilnehmer entfernen?')) return;
+  data.settings.participants.splice(i,1);
+  persist(true); renderSettings();
+}
+function resetAll(){
+  if(!confirm('WIRKLICH alle Sitzungen, Teilnehmer und Einstellungen löschen? Das kann nicht rückgängig gemacht werden.')) return;
+  if(!confirm('Letzte Warnung: Alle Daten unwiderruflich löschen?')) return;
+  data = defaultData(); persist(true); location.reload();
+}
+
+/* ---------- Backup ---------- */
+function exportData(){
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'sitzungen-backup-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importData(input){
+  const file = input.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const imported = JSON.parse(reader.result);
+      if(!imported.settings || !imported.meetings) throw new Error('ungültiges Format');
+      if(!confirm('Gespeicherte Daten durch die Sicherung ersetzen?')) return;
+      data = Object.assign(defaultData(), imported);
+      if(!data.currentId || !data.meetings[data.currentId]){
+        const ids = Object.keys(data.meetings);
+        data.currentId = ids.length ? ids[0] : null;
+      }
+      persist(true); renderDashboard(); showTab('dashboard');
+      toast('Sicherung importiert');
+    }catch(e){ toast('⚠ Import fehlgeschlagen: keine gültige Sicherungsdatei'); }
+  };
+  reader.readAsText(file);
+  input.value = '';
+}
+
+/* ---------- Uhr + Start ---------- */
+setInterval(()=>{
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+}, 1000);
+
+(function init(){
+  if(!data.currentId || !data.meetings[data.currentId]){
+    if(Object.keys(data.meetings).length===0) newMeetingObj();
+    else{
+      const ids = Object.keys(data.meetings).sort((a,b)=>(data.meetings[b].date||'').localeCompare(data.meetings[a].date||''));
+      data.currentId = ids[0];
+    }
+  }
+  document.getElementById('orgLabel').textContent = data.settings.org;
+  renderDashboard();
+})();
+</script>
+</body>
+</html>
