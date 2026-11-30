@@ -4,20 +4,28 @@ Online-App für Sitzungen im Tourismusvereinsbüro: Während der Sitzung werden 
 
 ## Funktionen
 
-- **Live-Dashboard** – Tagesordnungspunkte, Notizen, Beschlüsse und Aufgaben während der Sitzung erfassen (automatisches Speichern im Browser)
+- **Mehrbenutzer mit Login** – zentrale Speicherung auf dem eigenen Webserver (PHP + SQLite, keine Installation nötig); Rollen: Admin, Sachbearbeitung, Leser
+- **Live-Dashboard** – Tagesordnungspunkte, Notizen, Beschlüsse und Aufgaben während der Sitzung erfassen (automatisches Speichern)
 - **Protokoll-Generator** – sauber formatiertes Sitzungsprotokoll aus den erfassten Themen
 - **Versand** – E-Mail an alle Teilnehmer (Empfänger, Betreff und Protokolltext automatisch vorbereitet), Drucken/PDF-Export, Download als HTML-Datei
-- **Archiv** – frühere Sitzungen aufrufen, als JSON sichern und wiederherstellen
+- **Archiv & Backup** – frühere Sitzungen aufrufen, als JSON sichern und wiederherstellen
+- **Ohne Server nutzbar** – ohne `api.php` fällt die App automatisch in einen lokalen Einzelplatz-Modus (Speicherung im Browser) zurück
 
-## Nutzung
+## Dateien
 
-Die App besteht aus einer einzigen Datei (`index.html`) und benötigt keinen Server. Einfach im Browser öffnen.
+```
+index.html     App-Oberfläche
+api.php        Backend (Login, Benutzer, zentrale Datenhaltung)
+data/          SQLite-Datenbank (automatisch angelegt, geschützt)
+```
 
-### Empfohlen: GitHub Pages aktivieren (feste Webadresse)
+## Inbetriebnahme auf eigenem Webserver
 
-1. Auf GitHub im Repository **Settings → Pages** öffnen
-2. Unter **Build and deployment → Source** „Deploy from a branch“ wählen
-3. Branch `main`, Ordner `/ (root)` auswählen und **Save** klicken
-4. Nach kurzer Zeit ist die App unter `https://krago99.github.io/tourismus_meetings/` erreichbar
+Siehe [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) – Subdomain einrichten, Dateien hochladen, ersten Administrator anlegen. Ziel-Adresse z. B. `https://meetings.mauthausentourismus.com`.
 
-Alle Daten bleiben lokal im jeweiligen Browser gespeichert (kein Server, keine Übertragung persönlicher Daten).
+## Sicherheit
+
+- Passwörter werden als bcrypt-Hashes gespeichert
+- Session-Cookies: HttpOnly, SameSite=Lax, Secure bei HTTPS
+- Rollenprüfung serverseitig bei jeder Aktion
+- Datenbankdatei liegt mit zufälligem Namen im geschützten Ordner `data/`
