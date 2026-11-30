@@ -1,109 +1,92 @@
-# Eigenes Hosting mit Subdomain (meetings.mauthausentourismus.com)
+# Eigenes Hosting: meetings.mauthausentourismus.com (Mehrbenutzer)
 
-Die App ist eine einzelne statische Datei (`index.html`) ohne Server-Logik. Jeder gewöhnliche Webserver kann sie ausliefern. Der Server dient nur der Auslieferung – die Daten bleiben wie gehabt im Browser jedes Nutzers (localStorage).
+Die App besteht aus drei Teilen und läuft auf jedem Webhosting-Paket mit PHP 8+ (z. B. das vorhandene Paket mit PHP 8.5, SSL und SSH/SFTP):
 
-## 1. DNS-Eintrag setzen
+| Datei | Zweck |
+|---|---|
+| `index.html` | Die App (Oberfläche) |
+| `api.php` | Backend: Login, Benutzer, zentrale Speicherung |
+| `data/` | Wird automatisch angelegt – SQLite-Datenbank, über `.htaccess` geschützt |
 
-Beim Provider der Domain `mauthausentourismus.com` einen Eintrag vom Typ **A** anlegen:
+Alle Daten liegen **zentral auf dem Server**: Jeder angemeldete Benutzer sieht dieselben Sitzungen, und Änderungen (z. B. durch Anita) sind für alle sofort sichtbar.
+
+## 1. Subdomain anlegen
+
+Im Hosting-Panel (oder beim Domain-Provider) die Subdomain anlegen:
 
 ```
-Typ: A
-Name/Host: meetings
-Wert/Ziel: <öffentliche IP-Adresse Ihres Servers>
-TTL: 3600
+Subdomain: meetings.mauthausentourismus.com
+Ziel:       eigener Ordner im Webspace, z. B. /meetings
+SSL:        Let's-Encrypt-Zertifikat aktivieren (im Panel meist ein Klick)
 ```
 
-Läuft der Server hinter Cloudflare, stattdessen einen **A-Record** (DNS-only, graue Wolke) oder einen **CNAME** auf den bestehenden Hostnamen anlegen.
+DNS (falls manuell): `A`-Record `meetings` → IP-Adresse des Servers.
 
-## 2. Datei auf den Server legen
+## 2. Dateien hochladen
 
-Verzeichnis anlegen und Datei hochladen (per SFTP/SCP, z. B. mit FileZilla oder WinSCP):
+Per SFTP/SSH die drei Dateien in den Ordner der Subdomain laden:
+
+```
+index.html
+api.php
+data/.htaccess     (Ordner mit hochladen – verhindert direkten Zugriff auf die Datenbank)
+```
+
+Oder per SSH direkt vom Server:
 
 ```bash
-mkdir -p /var/www/meetings
-# index.html in /var/www/meetings/ hochladen
-chown -R www-data:www-data /var/www/meetings
+mkdir -p ~/meetings/data
+cd ~/meetings
+wget https://raw.githubusercontent.com/krago99/tourismus_meetings/main/index.html
+wget https://raw.githubusercontent.com/krago99/tourismus_meetings/main/api.php
+wget -O data/.htaccess https://raw.githubusercontent.com/krago99/tourismus_meetings/main/data/.htaccess
 ```
 
-Oder direkt vom Server heraus:
+Die App braucht **keine Datenbank-Anlegung, keine .env, keine Installation** – beim ersten Aufruf erstellt `api.php` die SQLite-Datenbank selbst.
+
+## 3. Erste Einrichtung (einmalig)
+
+1. `https://meetings.mauthausentourismus.com` im Browser öffnen
+2. Der Einrichtungsdialog erscheint: **ersten Administrator anlegen** (z. B. Benutzername `anita`, sicheres Passwort min. 8 Zeichen)
+3. Danach unter **Einstellungen** Vereinsname und Teilnehmerliste (mit E-Mails) pflegen
+4. Weitere Benutzer unter **Benutzer** anlegen
+
+## 4. Benutzer & Rollen
+
+| Rolle | Rechte |
+|---|---|
+| **Admin** | Alles: Sitzungen, Einstellungen, Teilnehmer, Benutzerverwaltung |
+| **Sachbearbeitung** | Sitzungen erfassen, Protokolle erstellen und versenden |
+| **Leser** | Protokolle und Archiv ansehen (z. B. für Geschäftsführung) |
+
+Anmeldung erfolgt im Browser; die Sitzung bleibt angemeldet, bis man sich abmeldet.
+
+## 5. HTTPS
+
+Bei den meisten deutschen Hostern ist ein kostenloses Let's-Encrypt-Zertifikat im Panel aktivierbar (für die Subdomain). Falls Certbot per SSH genutzt wird:
 
 ```bash
-wget -O /var/www/meetings/index.html \
-  https://raw.githubusercontent.com/krago99/tourismus_meetings/main/index.html
+certbot --apache -d meetings.mauthausentourismus.com   # Apache
+certbot --nginx  -d meetings.mauthausentourismus.com   # Nginx
 ```
 
-## 3a. Nginx-Konfiguration
+## 6. Aktualisierungen
 
-`/etc/nginx/sites-available/meetings`:
-
-```nginx
-server {
-    listen 80;
-    server_name meetings.mauthausentourismus.com;
-    root /var/www/meetings;
-    index index.html;
-
-    location / {
-        try_files $uri $uri/ =404;
-    }
-}
-```
-
-Aktivieren und neu laden:
+Neue Version der App aufspielen (Datenbank bleibt unberührt):
 
 ```bash
-ln -s /etc/nginx/sites-available/meetings /etc/nginx/sites-enabled/
-nginx -t && systemctl reload nginx
+cd ~/meetings
+wget https://raw.githubusercontent.com/krago99/tourismus_meetings/main/index.html
+wget https://raw.githubusercontent.com/krago99/tourismus_meetings/main/api.php
 ```
 
-## 3b. Apache-Konfiguration
+## 7. Backup
 
-`/etc/apache2/sites-available/meetings.conf`:
-
-```apache
-<VirtualHost *:80>
-    ServerName meetings.mauthausentourismus.com
-    DocumentRoot /var/www/meetings
-
-    <Directory /var/www/meetings>
-        Require all granted
-    </Directory>
-</VirtualHost>
-```
-
-Aktivieren und neu laden:
-
-```bash
-a2ensite meetings && a2enmod headers
-apachectl configtest && systemctl reload apache2
-```
-
-Bei Managed Hosting (cPanel/Plesk/Confixx): Subdomain im Panel anlegen, Dokumenten-Stamm auf den Ordner zeigen lassen, `index.html` dort hochladen – fertig.
-
-## 4. HTTPS-Zertifikat (empfohlen)
-
-Mit Let's Encrypt (Certbot), für nginx:
-
-```bash
-apt install certbot python3-certbot-nginx
-certbot --nginx -d meetings.mauthausentourismus.com
-```
-
-Für Apache: `certbot --apache -d meetings.mauthausentourismus.com`
-
-Certbot richtet die automatische Weiterleitung auf HTTPS ein und erneuert das Zertifikat automatisch.
-
-## 5. Aktualisierungen
-
-Die App weiterentwickeln und auf dem Server aktualisieren:
-
-```bash
-wget -O /var/www/meetings/index.html \
-  https://raw.githubusercontent.com/krago99/tourismus_meetings/main/index.html
-```
+- **App-seitig:** Archiv → „Alle Daten sichern (JSON)“ – enthält alle Sitzungen und Einstellungen; Import stellt alles wieder her.
+- **Server-seitig:** einfach die Datei `data/meetings_<zufall>.db` sichern (z. B. per Cronjob kopieren).
 
 ## Hinweise
 
-- **Daten liegen im Browser:** Jeder Browser hat seinen eigenen lokalen Speicher. Wer die Sitzungen erfasst (z. B. Anita), nutzt die App immer im selben Browser/Profil. Regelmäßig über *Archiv → Alle Daten sichern (JSON)* ein Backup ziehen.
-- **Mehrere Nutzer mit gemeinsamen Daten** wären eine spätere Erweiterung mit Backend – bei Bedarf melden.
-- Kein Tracking, keine Cookies, keine externen Abhängigkeiten – die Datei kann bedenkenlos intern betrieben werden.
+- E-Mail-Versand: Der Button „Per E-Mail an Teilnehmer“ öffnet das Mailprogramm des jeweiligen Benutzers mit fertigem Empfänger-/Betreff-/Text-Entwurf – so bleibt der Versand im Namen des Mitarbeiters und es ist kein Mailserver-Setup nötig.
+- Datenschutz: Daten liegen auf dem eigenen Hosting (deutsches Rechenzentrum), Passwörter sind gehasht (bcrypt), die Datenbankdatei ist durch `.htaccess` und einen zufälligen Dateinamen geschützt.
+- Keine externen Dienste, keine Cookies von Drittanbietern.

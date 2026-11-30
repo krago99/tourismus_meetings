@@ -77,6 +77,14 @@ table.arch th{color:var(--muted);font-weight:600}
 .protocol .sig{display:flex;justify-content:space-between;margin-top:36px;flex-wrap:wrap;gap:20px}
 .protocol .sig div{border-top:1px solid var(--text);padding-top:4px;min-width:200px;text-align:center;font-size:.85rem;color:var(--muted)}
 
+.overlay{position:fixed;inset:0;background:linear-gradient(135deg,var(--primary),var(--primary-dark));display:flex;align-items:center;justify-content:center;z-index:100}
+.login-box{background:#fff;border-radius:12px;padding:32px;width:380px;max-width:92vw;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.login-box h2{margin-bottom:4px;color:var(--primary-dark)}
+.login-box .hint{font-size:.85rem;color:var(--muted);margin-bottom:12px}
+.userchip{display:flex;align-items:center;gap:6px;font-size:.82rem;background:rgba(255,255,255,.15);border-radius:20px;padding:4px 12px;white-space:nowrap}
+.userchip button{background:none;border:none;color:#fff;cursor:pointer;text-decoration:underline;font-size:.8rem;padding:0}
+.role-badge{background:var(--accent);color:#fff;border-radius:8px;padding:1px 7px;font-size:.72rem;font-weight:600}
+
 @media print{
   body *{visibility:hidden}
   #protocolView,#protocolView *{visibility:visible}
@@ -94,6 +102,7 @@ table.arch th{color:var(--muted);font-weight:600}
   <div style="display:flex;align-items:center;gap:14px">
     <span class="savestate" id="saveState">✓ Gespeichert</span>
     <span style="font-size:.85rem;opacity:.85" id="clock"></span>
+    <div class="userchip" id="userArea" style="display:none"></div>
   </div>
 </header>
 
@@ -101,7 +110,8 @@ table.arch th{color:var(--muted);font-weight:600}
   <button class="active" data-tab="dashboard" onclick="showTab('dashboard')">Live-Dashboard</button>
   <button data-tab="protocol" onclick="showTab('protocol')">Protokoll</button>
   <button data-tab="archive" onclick="showTab('archive')">Archiv</button>
-  <button data-tab="settings" onclick="showTab('settings')">Einstellungen</button>
+  <button data-tab="settings" id="tabBtn-settings" onclick="showTab('settings')">Einstellungen</button>
+  <button data-tab="users" id="tabBtn-users" onclick="showTab('users')" style="display:none">Benutzer</button>
 </nav>
 
 <main>
@@ -194,13 +204,40 @@ table.arch th{color:var(--muted);font-weight:600}
     </div>
     <div id="participantEditor"></div>
   </div>
-  <div class="card">
+  <div class="card" id="dangerCard">
     <h2>Gefahrenzone</h2>
     <button class="btn danger" onclick="resetAll()">Alle Daten löschen</button>
   </div>
 </section>
 
+<!-- ============ BENUTZER ============ -->
+<section id="tab-users" style="display:none">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2 style="margin:0">Benutzerverwaltung</h2>
+      <button class="btn small" onclick="addUser()">+ Benutzer</button>
+    </div>
+    <div id="userEditor"></div>
+    <p style="font-size:.8rem;color:var(--muted);margin-top:10px">Rollen: <b>Admin</b> = alles (auch Benutzer & Einstellungen) · <b>Sachbearbeitung</b> = Sitzungen erfassen und Protokolle erstellen · <b>Leser</b> = Protokolle ansehen. Passwortfeld leer lassen = Passwort unverändert. Neue Benutzer brauchen ein Passwort (min. 8 Zeichen).</p>
+  </div>
+</section>
+
 </main>
+
+<div class="overlay" id="loginOverlay" style="display:none">
+  <div class="login-box">
+    <h2 id="loginTitle">Anmeldung</h2>
+    <div class="hint" id="loginHint">Bitte melden Sie sich an.</div>
+    <label>Benutzername</label><input type="text" id="loginUser" autocomplete="username">
+    <label>Passwort</label><input type="password" id="loginPass" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    <div id="setupExtra" style="display:none">
+      <label>Ihr Name</label><input type="text" id="setupName">
+      <label>Ihre E-Mail</label><input type="email" id="setupEmail">
+    </div>
+    <div style="margin-top:14px"><button class="btn" onclick="doLogin()" id="loginBtn">Anmelden</button></div>
+    <div id="loginError" style="color:var(--danger);font-size:.85rem;margin-top:8px"></div>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 
@@ -217,6 +254,28 @@ function defaultData(){
 }
 
 let data = loadData();
+let MODE = 'local';
+let CURRENT_USER = null;
+let setupMode = false;
+let meetSaveTimer = null;
+let settingsTimer = null;
+
+async function api(action, payload){
+  const opt = {method: payload ? 'POST' : 'GET', headers: {'Content-Type': 'application/json'}};
+  if(payload) opt.body = JSON.stringify(payload);
+  const res = await fetch('api.php?action=' + encodeURIComponent(action), opt);
+  let j;
+  try{ j = await res.json(); }
+  catch(e){ throw new Error('Unerwartete Serverantwort'); }
+  if(!j.ok) throw new Error(j.error || 'Serverfehler');
+  return j;
+}
+
+function flashSaved(){
+  const s = document.getElementById('saveState');
+  s.classList.add('show');
+  setTimeout(()=>s.classList.remove('show'), 1500);
+}
 
 function loadData(){
   try{
@@ -228,15 +287,35 @@ function loadData(){
 
 let saveTimer = null;
 function persist(immediate){
+  if(MODE === 'server'){ persistServer(immediate); return; }
   clearTimeout(saveTimer);
   const doSave = () => {
     try{ localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
     catch(e){ toast('⚠ Speichern fehlgeschlagen (Speicher voll?)'); }
-    const s = document.getElementById('saveState');
-    s.classList.add('show');
-    setTimeout(()=>s.classList.remove('show'), 1500);
+    flashSaved();
   };
   immediate ? doSave() : saveTimer = setTimeout(doSave, 400);
+}
+
+function persistServer(immediate){
+  clearTimeout(meetSaveTimer);
+  const doPush = async () => {
+    try{ await api('saveMeeting', {meeting: currentMeeting()}); flashSaved(); }
+    catch(e){
+      if(String(e.message).indexOf('angemeldet') >= 0) showLogin();
+      else toast('⚠ Speichern fehlgeschlagen: ' + e.message);
+    }
+  };
+  immediate ? doPush() : meetSaveTimer = setTimeout(doPush, 500);
+}
+
+function pushSettings(){
+  if(MODE !== 'server') return;
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(async () => {
+    try{ await api('saveSettings', {settings: data.settings}); flashSaved(); }
+    catch(e){ toast('⚠ Einstellungen nicht gespeichert: ' + e.message); }
+  }, 400);
 }
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
@@ -261,14 +340,26 @@ function toast(msg){
 }
 
 /* ---------- Tabs ---------- */
+function allowedTabs(){
+  if(MODE !== 'server') return ['dashboard','protocol','archive','settings','users'];
+  const role = CURRENT_USER ? CURRENT_USER.role : 'viewer';
+  const t = ['protocol','archive'];
+  if(role !== 'viewer') t.unshift('dashboard');
+  if(role === 'admin'){ t.push('settings','users'); }
+  return t;
+}
+
 function showTab(tab){
+  const allowed = allowedTabs();
+  if(!allowed.includes(tab)) tab = allowed[0];
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
-  ['dashboard','protocol','archive','settings'].forEach(t=>{
+  ['dashboard','protocol','archive','settings','users'].forEach(t=>{
     document.getElementById('tab-'+t).style.display = (t===tab)?'':'none';
   });
   if(tab==='protocol') renderProtocolView();
   if(tab==='archive') renderArchive();
   if(tab==='settings') renderSettings();
+  if(tab==='users') renderUsers();
 }
 
 /* ---------- Sitzung (current) ---------- */
@@ -581,15 +672,16 @@ function renderArchive(){
     + ids.map(id=>{
       const m = data.meetings[id];
       const cur = id===data.currentId;
+      const actions = '<button class="btn small secondary" onclick="openMeeting(\''+id+'\')">Öffnen</button> '
+        + (canEditMeetings()
+          ? '<button class="btn small secondary" onclick="duplicateMeeting(\''+id+'\')">Kopie</button> '
+            + '<button class="btn small danger" onclick="deleteMeeting(\''+id+'\')">Löschen</button>'
+          : '');
       return '<tr><td>'+esc(fmtDate(m.date))+'</td>'
         + '<td>'+esc(m.title||'Sitzung')+'</td>'
         + '<td><span class="badge">'+(m.topics?m.topics.length:0)+' TOPs</span></td>'
         + '<td>'+(cur?'<span class="badge">aktuell</span>':'—')+'</td>'
-        + '<td style="white-space:nowrap">'
-        + '<button class="btn small secondary" onclick="openMeeting(\''+id+'\')">Öffnen</button> '
-        + '<button class="btn small secondary" onclick="duplicateMeeting(\''+id+'\')">Kopie</button> '
-        + '<button class="btn small danger" onclick="deleteMeeting(\''+id+'\')">Löschen</button>'
-        + '</td></tr>';
+        + '<td style="white-space:nowrap">'+actions+'</td></tr>';
     }).join('');
 }
 function duplicateMeeting(id){
@@ -600,15 +692,25 @@ function duplicateMeeting(id){
   copy.title = (src.title||'Sitzung')+' (Kopie)';
   copy.createdAt = new Date().toISOString();
   data.meetings[copy.id] = copy;
-  persist(true); renderArchive(); toast('Kopie erstellt');
+  if(MODE === 'server'){
+    api('saveMeeting', {meeting:copy}).then(()=>{ renderArchive(); toast('Kopie erstellt'); }).catch(e=>toast('⚠ '+e.message));
+  } else { persist(true); renderArchive(); toast('Kopie erstellt'); }
+}
+function canEditMeetings(){
+  return MODE !== 'server' || (CURRENT_USER && (CURRENT_USER.role==='admin' || CURRENT_USER.role==='editor'));
 }
 function deleteMeeting(id){
   const m = getMeeting(id);
   if(!m) return;
   if(!confirm('Sitzung "'+(m.title||'Sitzung')+'" vom '+fmtDate(m.date)+' endgültig löschen?')) return;
-  delete data.meetings[id];
-  if(data.currentId===id) newMeetingObj();
-  persist(true); renderArchive(); renderDashboard();
+  const done = () => {
+    delete data.meetings[id];
+    if(data.currentId===id){ data.currentId = null; newMeetingObj(); }
+    persist(true); renderArchive(); renderDashboard();
+  };
+  if(MODE === 'server'){
+    api('deleteMeeting', {id:id}).then(done).catch(e=>toast('⚠ '+e.message));
+  } else done();
 }
 
 /* ---------- Einstellungen ---------- */
@@ -639,11 +741,12 @@ function saveSettings(){
   s.leader = document.getElementById('sLeader').value;
   s.minutes = document.getElementById('sMinutes').value;
   document.getElementById('orgLabel').textContent = s.org;
-  persist();
+  if(MODE === 'server') pushSettings(); else persist();
 }
 function addParticipant(){
   data.settings.participants.push({id:uid(), name:'', email:''});
-  persist(true); renderSettings();
+  if(MODE === 'server') pushSettings(); else persist(true);
+  renderSettings();
   const rows = document.querySelectorAll('#participantEditor .task');
   if(rows.length) rows[rows.length-1].querySelector('input').focus();
 }
@@ -654,9 +757,11 @@ function setParticipant(i, field, value){
 function removeParticipant(i){
   if(!confirm('Teilnehmer entfernen?')) return;
   data.settings.participants.splice(i,1);
-  persist(true); renderSettings();
+  if(MODE === 'server') pushSettings(); else persist(true);
+  renderSettings();
 }
 function resetAll(){
+  if(MODE === 'server') return;
   if(!confirm('WIRKLICH alle Sitzungen, Teilnehmer und Einstellungen löschen? Das kann nicht rückgängig gemacht werden.')) return;
   if(!confirm('Letzte Warnung: Alle Daten unwiderruflich löschen?')) return;
   data = defaultData(); persist(true); location.reload();
@@ -676,10 +781,15 @@ function importData(input){
   if(!file) return;
   const reader = new FileReader();
   reader.onload = () => {
+    let imported;
     try{
-      const imported = JSON.parse(reader.result);
+      imported = JSON.parse(reader.result);
       if(!imported.settings || !imported.meetings) throw new Error('ungültiges Format');
-      if(!confirm('Gespeicherte Daten durch die Sicherung ersetzen?')) return;
+    }catch(e){ toast('⚠ Import fehlgeschlagen: keine gültige Sicherungsdatei'); input.value=''; return; }
+    if(!confirm('Gespeicherte Daten durch die Sicherung ersetzen?')) { input.value=''; return; }
+    if(MODE === 'server'){
+      api('importData', imported).then(async ()=>{ await loadServerData(); renderDashboard(); showTab('dashboard'); toast('Sicherung importiert'); }).catch(e=>toast('⚠ '+e.message));
+    } else {
       data = Object.assign(defaultData(), imported);
       if(!data.currentId || !data.meetings[data.currentId]){
         const ids = Object.keys(data.meetings);
@@ -687,7 +797,7 @@ function importData(input){
       }
       persist(true); renderDashboard(); showTab('dashboard');
       toast('Sicherung importiert');
-    }catch(e){ toast('⚠ Import fehlgeschlagen: keine gültige Sicherungsdatei'); }
+    }
   };
   reader.readAsText(file);
   input.value = '';
@@ -699,7 +809,7 @@ setInterval(()=>{
     new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 }, 1000);
 
-(function init(){
+function selectLatestMeeting(){
   if(!data.currentId || !data.meetings[data.currentId]){
     if(Object.keys(data.meetings).length===0) newMeetingObj();
     else{
@@ -707,8 +817,173 @@ setInterval(()=>{
       data.currentId = ids[0];
     }
   }
+}
+
+function localInit(){
+  selectLatestMeeting();
   document.getElementById('orgLabel').textContent = data.settings.org;
   renderDashboard();
+}
+
+async function loadServerData(){
+  const d = await api('data');
+  data.settings = Object.assign(defaultData().settings, d.settings || {});
+  data.meetings = {};
+  (d.meetings || []).forEach(m=>{ data.meetings[m.id] = Object.assign({id:m.id}, m.payload); });
+  data.currentId = null;
+  selectLatestMeeting();
+}
+
+function roleLabel(r){
+  return r==='admin' ? 'Admin' : (r==='editor' ? 'Sachbearbeitung' : 'Leser');
+}
+
+function applyRoleUi(){
+  if(MODE !== 'server' || !CURRENT_USER) return;
+  const role = CURRENT_USER.role;
+  const ua = document.getElementById('userArea');
+  ua.style.display = '';
+  ua.innerHTML = '👤 ' + esc(CURRENT_USER.name || CURRENT_USER.username)
+    + ' <span class="role-badge">' + esc(roleLabel(role)) + '</span> · '
+    + '<button onclick="doLogout()">Abmelden</button>';
+  const canEdit = role === 'admin' || role === 'editor';
+  document.querySelector('nav.tabs button[data-tab="dashboard"]').style.display = canEdit ? '' : 'none';
+  document.getElementById('tabBtn-settings').style.display = role === 'admin' ? '' : 'none';
+  document.getElementById('tabBtn-users').style.display = role === 'admin' ? '' : 'none';
+  document.getElementById('dangerCard').style.display = 'none';
+}
+
+function showLogin(){
+  setupMode = false;
+  document.getElementById('loginOverlay').style.display = 'flex';
+  document.getElementById('loginTitle').textContent = 'Anmeldung';
+  document.getElementById('loginHint').textContent = 'Bitte melden Sie sich an.';
+  document.getElementById('setupExtra').style.display = 'none';
+  document.getElementById('loginBtn').textContent = 'Anmelden';
+  document.getElementById('loginError').textContent = '';
+  document.getElementById('loginUser').focus();
+}
+
+function showSetup(){
+  setupMode = true;
+  document.getElementById('loginOverlay').style.display = 'flex';
+  document.getElementById('loginTitle').textContent = 'Erste Einrichtung';
+  document.getElementById('loginHint').textContent = 'Legen Sie den ersten Administrator-Account an (z. B. Anita). Alle weiteren Benutzer können später in der App verwaltet werden.';
+  document.getElementById('setupExtra').style.display = '';
+  document.getElementById('loginBtn').textContent = 'Account anlegen';
+  document.getElementById('loginError').textContent = '';
+  document.getElementById('loginUser').focus();
+}
+
+async function doLogin(){
+  const username = document.getElementById('loginUser').value.trim();
+  const password = document.getElementById('loginPass').value;
+  const err = document.getElementById('loginError');
+  err.textContent = '';
+  try{
+    let payload = {username, password};
+    if(setupMode){
+      payload.name = document.getElementById('setupName').value.trim();
+      payload.email = document.getElementById('setupEmail').value.trim();
+    }
+    const r = await api(setupMode ? 'setup' : 'login', payload);
+    CURRENT_USER = r.user;
+    await loadServerData();
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('loginPass').value = '';
+    applyRoleUi();
+    localInit();
+    toast('Willkommen, ' + (CURRENT_USER.name || CURRENT_USER.username) + '!');
+  }catch(e){ err.textContent = e.message; }
+}
+
+async function doLogout(){
+  try{ await api('logout'); }catch(e){}
+  location.reload();
+}
+
+let USERS = [];
+let usersTimer = null;
+
+async function renderUsers(){
+  try{ USERS = (await api('users')).users; }
+  catch(e){ toast('⚠ ' + e.message); return; }
+  const box = document.getElementById('userEditor');
+  box.innerHTML = '';
+  USERS.forEach((u,i)=>{
+    const row = document.createElement('div');
+    row.className = 'task';
+    row.style.marginTop = '8px';
+    const opts = ['admin','editor','viewer'].map(r=>'<option value="'+r+'"'+(u.role===r?' selected':'')+'>'+roleLabel(r)+'</option>').join('');
+    row.innerHTML =
+      '<input type="text" placeholder="Name" value="'+esc(u.name)+'" oninput="setUserField('+i+',\'name\',this.value)" style="flex:1">'
+      + '<input type="text" placeholder="Benutzername" value="'+esc(u.username)+'" oninput="setUserField('+i+',\'username\',this.value)" style="flex:1">'
+      + '<input type="email" placeholder="E-Mail" value="'+esc(u.email)+'" oninput="setUserField('+i+',\'email\',this.value)" style="flex:1">'
+      + '<select onchange="setUserField('+i+',\'role\',this.value)" style="flex:0 0 150px">'+opts+'</select>'
+      + '<input type="password" placeholder="' + (u.id ? 'Passwort (leer = unverändert)' : 'Passwort') + '" oninput="setUserField('+i+',\'password\',this.value)" style="flex:1" autocomplete="new-password">'
+      + '<button class="icon-btn" title="Benutzer löschen" onclick="removeUser('+i+')">✕</button>';
+    box.appendChild(row);
+  });
+}
+
+function addUser(){
+  USERS.push({id:0, username:'', name:'', email:'', role:'viewer', password:''});
+  renderUsers();
+}
+
+function setUserField(i, field, value){
+  USERS[i][field] = value;
+  clearTimeout(usersTimer);
+  usersTimer = setTimeout(saveUsers, 600);
+}
+
+async function saveUsers(){
+  clearTimeout(usersTimer);
+  try{
+    await api('saveUsers', {users: USERS});
+    flashSaved();
+    const r = await api('users');
+    USERS = r.users;
+    if(CURRENT_USER){
+      const me = USERS.find(u=>u.id===CURRENT_USER.id);
+      if(me){ CURRENT_USER = me; applyRoleUi(); }
+    }
+  }catch(e){
+    toast('⚠ ' + e.message);
+    renderUsers();
+  }
+}
+
+async function removeUser(i){
+  const u = USERS[i];
+  if(!u) return;
+  if(!confirm('Benutzer "'+(u.name||u.username||'(neu)')+'" löschen?')) return;
+  if(!u.id){ USERS.splice(i,1); renderUsers(); return; }
+  try{
+    await api('deleteUser', {id: u.id});
+    USERS.splice(i,1);
+    renderUsers();
+  }catch(e){ toast('⚠ ' + e.message); }
+}
+
+(async function init(){
+  try{
+    const s = await api('status');
+    if(s && s.server){
+      MODE = 'server';
+      if(s.setupNeeded){ showSetup(); return; }
+      if(s.user){
+        CURRENT_USER = s.user;
+        await loadServerData();
+        applyRoleUi();
+        localInit();
+        return;
+      }
+      showLogin();
+      return;
+    }
+  }catch(e){}
+  localInit();
 })();
 </script>
 </body>
